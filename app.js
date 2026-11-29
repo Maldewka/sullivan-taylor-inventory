@@ -446,9 +446,9 @@ function toast(m){let t=document.getElementById('toast');if(!t){t=document.creat
 function orders(){const s=latest();if(s&&S.ordersClearedAt&&S.ordersClearedAt>=s.savedAt){V.innerHTML=`<div class="card empty">New count started. The Order List will fill in when you tap <b>Save count</b>. Earlier order lists are in <b>History</b>.</div>`;return}if(!s){V.innerHTML=`<div class="card empty">No saved counts yet. Do a count in the <b>Inventory</b> tab.</div>`;return}
  V.innerHTML=`<p class="muted">From count on <b>${s.date}</b> (saved ${fmt(s.savedAt)})</p>`+orderVendorHtml(s)}
 // Order List groups by vendor and shows cost, line totals, and vendor and order totals. A saved week's order list in orderHtml does the same by category.
-function orderVendorHtml(s){
+function vendorOrderGroups(s){ // A–Z by vendor, same buckets as the Order List; blank vendors last as "No vendor"
  const L=shortList(s.groups);
- if(!L.length)return`<div class="card empty">Nothing to order — everything is at or above par. 🎉</div>`;
+ if(!L.length)return null;
  const map=new Map();
  for(const g of L)for(const i of g.items){
   const raw=vendorForLine(g.name,i);
@@ -459,7 +459,11 @@ function orderVendorHtml(s){
  }
  const keys=[...map.keys()].filter(Boolean).sort((a,b)=>map.get(a).label.localeCompare(map.get(b).label,undefined,{sensitivity:'base'}));
  if(map.has(''))keys.push('');
- const M=costGroups(keys.map(k=>{const b=map.get(k);return{name:b.label,items:b.items}}));
+ return costGroups(keys.map(k=>{const b=map.get(k);return{name:b.label,items:b.items}}));
+}
+function orderVendorHtml(s){
+ const M=vendorOrderGroups(s);
+ if(!M)return`<div class="card empty">Nothing to order — everything is at or above par. 🎉</div>`;
  return M.groups.map(g=>{
   const n=g.items.length;
   return `<section class="vGroup"><div class="vHead"><h3>${esc(g.name)}</h3><span class="vCount">${n} ${n===1?'item':'items'}</span></div><div class="card vCard">`+
@@ -482,7 +486,7 @@ function parseCost(v){v=String(v).trim().replace(/[$,\s]/g,'');if(v==='')return 
 function costOf(hn,n){for(const h of S.headers)if(h.name===hn)for(const i of h.items)if(i.name===n&&hasCost(i))return i.cost;return null} // current Database cost, matched by header + item name
 // HISTORY: OVERHEAD = what was spent on orders. For each saved count dated in the window, order cost = Σ need × current cost
 // (need = the same rounded-up shortfall that count's order list shows). Counts outside the window add nothing; each count once.
-const OH_KEY='coffeeInventory.overheadWindow',OH_END_KEY='coffeeInventory.overheadEnd',PRINT_KIND_KEY='coffeeInventory.printKind';
+const OH_KEY='coffeeInventory.overheadWindow',OH_END_KEY='coffeeInventory.overheadEnd',PRINT_KIND_KEY='coffeeInventory.printKind',PRINT_ORDER_GROUP_KEY='coffeeInventory.printOrderGroup';
 (()=>{for(const[o,n]of[['coffeeInventory.salesWindow',OH_KEY],['coffeeInventory.salesEnd',OH_END_KEY]]){const v=localStorage.getItem(o);if(v!==null){if(localStorage.getItem(n)===null)localStorage.setItem(n,v);localStorage.removeItem(o)}}})(); // migrate old keys
 const OH_WINDOWS={weekly:{days:7,label:'Weekly'},biweekly:{days:14,label:'Bi-weekly'},monthly:{days:30,label:'Monthly'},quarterly:{days:90,label:'Quarterly'}};
 function ohKind(){const v=localStorage.getItem(OH_KEY);return v==='off'?'off':OH_WINDOWS[v]?v:'weekly'} // 'off' = report hidden (toggle-off); no saved choice = Weekly
@@ -571,18 +575,19 @@ function overheadHtml(){
 // PRINT VIEW (typewriter / receipt; @media print prints only .receipt). Two independent prints: To order | Overhead (timeframe).
 let pvOpts=false,pvSnap=null; // Options panel collapsed on every open; pvSnap = saved count to print (null = latest)
 function printKind(){return localStorage.getItem(PRINT_KIND_KEY)==='overhead'?'overhead':'order'} // remembered; default To order
+function printOrderGroup(){return localStorage.getItem(PRINT_ORDER_GROUP_KEY)==='category'?'category':'vendor'} // remembered; default By vendor
 function enterPrint(k){printMode=true;pvOpts=false;pvSnap=null;if(k)localStorage.setItem(PRINT_KIND_KEY,k);reorderMode=false;document.body.classList.remove('reorder');render();window.scrollTo(0,0)}
 function exitPrint(){printMode=false;render();window.scrollTo(0,0)}
 const rLines=(g,extra)=>g.items.map(i=>`<div class="rOLine"><span class="rName">${esc(i.name)}</span><span class="rDots"></span><span class="rNeed">${i.qty}</span></div>${extra?extra(i):''}<div class="rOCost"><span class="rOEach">${i.qty} @ ${i.c===null?'—':money(i.c)}</span><span class="rDots"></span><span class="rOTot">${i.line===null?'—':money(i.line)}</span></div>`).join('');
 const rSub=g=>g.subN?`<div class="rOCost rSubLine"><span>Subtotal</span><span class="rDots"></span><span class="rOSub">${money(g.sub)}</span></div>`:'';
 function printSnap(){return(pvSnap&&S.snapshots.find(x=>x.id===pvSnap))||latest()}
-function orderReceiptHtml(){ // To order print: one saved count's order list (default latest) with line costs, subtotals, and order total
+function orderReceiptHtml(){ // To order print: one saved count, grouped by vendor (default) or by category, with line costs, group subtotals, and order total
  const s=printSnap();let body;
  if(!s)body=`<p class="rEmpty">No saved count yet. Count on the Inventory tab, then tap Save count.</p>`;
- else{const L=shortList(s.groups).map(g=>({name:g.name,items:g.items.map(i=>({...i,qty:i.need}))}));
+ else{const L=shortList(s.groups);
   body=`<div class="rRange">From count ${esc(fmtDay(s.date))}</div><div class="rRule thin"></div>`;
   if(!L.length)body+=`<p class="rEmpty">Nothing to order — everything is at or above par.</p>`;
-  else{const M=costGroups(L);
+  else{const M=printOrderGroup()==='vendor'?vendorOrderGroups(s):costGroups(L.map(g=>({name:g.name,items:g.items.map(i=>({...i,qty:i.need}))})));
    body+=M.groups.map(g=>`<div class="rOGroup"><div class="rHead">${esc(g.name)}</div>`+rLines(g,i=>`<div class="rOInfo">${esc(orderInfoText(i))}${reorderHtml(packOf(i))}</div>`)+rSub(g)+`</div>`).join('')
     +`<div class="rRule"></div><div class="rOLine rGrandLine"><span class="rName">ORDER TOTAL</span><span class="rDots"></span><span class="rOrderTotal">${money(M.total)}</span></div>${M.missing?`<div class="rNote">* Items without a cost (—) aren't in the order total.</div>`:''}`}}
  return`<section class="rOrder" aria-label="Order list"><div class="rRule"></div><h2 class="rHeading">To order</h2>${body}</section>`}
@@ -594,14 +599,16 @@ function overheadReceiptHtml(){ // Overhead print: the History Overhead report f
 function printView(){try{printViewInner()}catch(e){ // never leave a blank page: show what went wrong
  console.error(e);document.getElementById('printView').innerHTML=`<div class="pvCtl"><div class="pvBtns"><button type="button" class="light" id="pvBack">← Back</button></div></div><article class="receipt"><div class="rTitle">Sullivan Taylor Uptown</div><p class="rEmpty">Couldn’t build the print view: ${esc(e&&e.message||e)}</p></article>`;pvBack.onclick=exitPrint}}
 function printViewInner(){
- const P=document.getElementById('printView');const pk=printKind();
+ const P=document.getElementById('printView');const pk=printKind();const grp=printOrderGroup();
  const hasOpts=pk==='overhead'?S.snapshots.length>0:S.snapshots.length>1;
  const sel=printSnap();
  const opts=pk==='overhead'?`<div class="bar ohBar pvOh">${ohControlsHtml(ohKind()==='off'?'weekly':ohKind())}</div>`
   :`<label class="pvSnapLbl">Count to print <select id="pvSnapSel" aria-label="Saved count to print">${[...S.snapshots].reverse().map(s=>`<option value="${esc(s.id)}" ${sel&&s.id===sel.id?'selected':''}>${esc(fmtDay(s.date,true))}</option>`).join('')}</select></label>`;
+ const groupToggle=pk==='order'?`<div class="hsw pvOrderGroup" role="group" aria-label="Group the order list">${[['vendor','By vendor'],['category','By category']].map(([k,lab])=>`<button type="button" class="sm ${k===grp?'on':''}" data-og="${k}" aria-pressed="${k===grp}">${lab}</button>`).join('')}</div>`:'';
  const now=new Date();
  P.innerHTML=`<div class="pvCtl noprint"><div class="pvBtns"><button type="button" class="light" id="pvBack" aria-label="Exit print view">← Back</button><button type="button" id="pvPrint" aria-label="Print">Print…</button>${hasOpts?`<button type="button" class="light pvOptsBtn" id="pvOptsBtn" aria-expanded="${pvOpts}" aria-controls="pvOpts">Options <span class="pvCaret" aria-hidden="true">${pvOpts?'▾':'▸'}</span></button>`:''}</div>
  <div class="pvKind" role="radiogroup" aria-label="What to print"><button type="button" role="radio" data-pk="order" aria-checked="${pk==='order'}" class="${pk==='order'?'on':''}">To order</button><button type="button" role="radio" data-pk="overhead" aria-checked="${pk==='overhead'}" class="${pk==='overhead'?'on':''}">Overhead (timeframe)</button></div>
+ ${groupToggle}
  ${hasOpts?`<div id="pvOpts" class="pvOpts" ${pvOpts?'':'hidden'}>${opts}</div>`:''}</div>
  <article class="receipt" data-kind="${pk}" aria-label="${pk==='order'?'Printable order list':'Printable overhead'}">
  <div class="rTitle">Sullivan Taylor Uptown</div>
@@ -611,7 +618,8 @@ function printViewInner(){
  const ob=document.getElementById('pvOptsBtn');if(ob)ob.onclick=()=>{pvOpts=!pvOpts;render()};
  P.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{if(b.dataset.pk!==pk){localStorage.setItem(PRINT_KIND_KEY,b.dataset.pk);pvOpts=false;render()}});
  const ss=document.getElementById('pvSnapSel');if(ss)ss.onchange=()=>{pvSnap=ss.value;render()};
- bindOh(P,false)}
+ bindOh(P,false);
+ P.querySelectorAll('[data-og]').forEach(b=>b.onclick=()=>{if(b.dataset.og!==grp){localStorage.setItem(PRINT_ORDER_GROUP_KEY,b.dataset.og);render()}})}
 function historyTab(){ // (not named "history": that would hide the browser's window.history)
  if(histSel){const s=S.snapshots.find(x=>x.id===histSel);
   V.innerHTML=`<div class="bar"><button class="light" id="back">← All counts</button><b style="flex:1">Count of ${s.date}</b><button class="danger sm" id="delSnap">Delete</button></div>

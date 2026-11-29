@@ -190,6 +190,7 @@ body.reorder .item label.icostL input{width:56px}
 .pvKind{display:flex;gap:0;margin-top:10px;border:1px solid #d6c8bc;border-radius:10px;overflow:hidden}
 .pvKind button{flex:1;border-radius:0;background:#fff;color:#5b3a29;font-weight:600;min-height:42px;padding:0 8px}
 .pvKind button.on{background:#5b3a29;color:#fff}
+.pvOrderGroup{width:100%;margin-top:10px;flex-wrap:wrap}.pvOrderGroup button{flex:1;min-height:40px}
 .pvSnapLbl{display:flex;align-items:center;gap:8px;font-weight:600;color:#5b3a29}.pvSnapLbl select{font:inherit;min-height:42px;border:1px solid #d6c8bc;border-radius:10px;padding:0 8px;background:#fff;flex:1}
 .rOh .rRange{margin-top:2px}.rOhFoot{margin-top:6px}
 .rOLine.rGrandLine{padding-left:0}

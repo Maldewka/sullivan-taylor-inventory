@@ -89,6 +89,24 @@ body.reorder .item .mvI{display:inline-flex;min-width:40px;padding:0}
 }
 .lastSaved{flex-basis:100%}
 #toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#3b2a20;color:#fff;padding:10px 16px;border-radius:10px;max-width:90vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50}#toast.show{opacity:1}
+.zeroParBanner{background:#fdecea;border:1px solid #e8b4ae;border-left:4px solid #c0392b;color:#7a1f18;border-radius:12px;padding:12px 14px;margin:0 0 14px}
+.zeroParBanner .zeroParHead{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.zeroParBanner .zeroParHeadText{margin:0;line-height:1.35}
+.zeroParBanner strong{color:#8e1c14;font-weight:700}
+.zeroParToggle{background:transparent;color:#8e1c14;border:0;box-shadow:none;padding:0;min-height:0;font:inherit;font-weight:700;font-size:.9rem;text-decoration:underline;cursor:pointer}
+.zeroParList{list-style:none;margin:8px 0 0;padding:0;max-height:40vh;overflow:auto}
+.zeroParList li{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .45em;padding:4px 0;border-top:1px solid #f3d0cb;font-weight:600}
+.zeroParList li:first-child{border-top:0;padding-top:0}
+.zeroParCat{font-weight:500}
+#zeroParSaveNotice{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:55;width:min(520px,calc(100vw - 24px));opacity:0;pointer-events:none;transition:opacity .2s}
+#zeroParSaveNotice.show{opacity:1;pointer-events:auto}
+#zeroParSaveNotice .zeroParSaveInner{background:#fdecea;color:#7a1f18;border:1px solid #e8b4ae;border-left:4px solid #c0392b;border-radius:12px;padding:12px 14px;box-shadow:0 10px 28px rgba(43,33,28,.22);max-height:min(60vh,520px);overflow:auto}
+#zeroParSaveNotice .zeroParSaveHead{margin:0 0 8px;font-weight:700;color:#8e1c14}
+#zeroParSaveNotice .zeroParSaveActs{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px}
+#zeroParSaveNotice .zeroParDismiss{display:inline-flex;margin:0;background:#fff;color:#8e1c14;border:1px solid #e8b4ae;border-radius:8px;padding:6px 12px;min-height:36px;font:inherit;font-weight:700;cursor:pointer}
+@media print{
+ #zeroParSaveNotice,.zeroParBanner,.parZeroWarn{display:none!important}
+}
 /* sync status: tiny line under the title, absolutely placed so the header doesn't grow */
 .top{position:relative}.syncst{position:absolute;left:16px;bottom:2px;font-size:.66rem;line-height:1;color:rgba(255,255,255,.72);pointer-events:none;white-space:nowrap}
 .syncst[data-s=offline],.syncst[data-s=local],.syncst[data-s=error]{color:#ffd9a8}
@@ -110,7 +128,7 @@ input.ohEnd{font:inherit;font-weight:400;min-height:40px;border:1px solid #d6c8b
 /* print-friendly view: typewriter / receipt */
 #printView{display:none}
 body.printView{background:#fff}
-body.printView .top,body.printView .tabs,body.printView main{display:none}
+body.printView .top,body.printView .tabs,body.printView main,body.printView #zeroParSaveNotice,body.printView .zeroParBanner,body.printView .parZeroWarn{display:none}
 body.printView #printView{display:block;max-width:560px;margin:0 auto;padding:14px 14px 40px}
 .pvCtl{border-bottom:1px solid #ddd;padding-bottom:10px;margin-bottom:16px}
 .pvBtns{display:flex;gap:8px;margin-bottom:10px}.pvBtns button{flex:1;font-weight:600}
@@ -131,7 +149,7 @@ body.printView #printView{display:block;max-width:560px;margin:0 auto;padding:14
 @media print{
  @page{margin:12mm}
  body,body.printView{background:#fff!important;color:#000}
- body.printView .top,body.printView .tabs,body.printView main,body.printView .noprint,body.printView #toast{display:none!important}
+ body.printView .top,body.printView .tabs,body.printView main,body.printView .noprint,body.printView #toast,body.printView #zeroParSaveNotice,body.printView .zeroParBanner,body.printView .parZeroWarn{display:none!important}
  body.printView #printView{max-width:none;padding:0;margin:0}
  .receipt{font-size:11pt;max-width:42ch}
  .rRule,.rDots{-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -203,6 +221,8 @@ body.reorder .item label.icostL input{width:56px}
 body[data-hs~=tint] .card.invSec .invSticky{background:#e9d8c8}
 button.invRow{background:transparent;color:#2b211c;width:100%;border-radius:0;font-weight:600;text-align:left;padding:11px 10px;min-height:48px;gap:10px;box-shadow:inset 4px 0 0 #e4d5c8;touch-action:manipulation}
 button.invRow .name{display:flex;flex-direction:column;align-items:flex-start;line-height:1.25}
+button.invRow .invNameLine{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 .45em}
+button.invRow .parZeroWarn{color:#c0392b;font-size:.78rem;font-weight:700;font-style:normal;line-height:1.2;white-space:nowrap;text-decoration:none}
 button.invRow .invLoc{font-size:.78rem;font-weight:500;line-height:1.15}
 button.invRow .invNums{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex:none;min-width:0;max-width:58%}
 button.invRow .invStat{flex:none;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -211,7 +231,9 @@ button.invRow.uncounted .invStat{width:12px;height:12px;border:2px solid #c9ad95
 button.invRow.counted{background:#f4efe6;box-shadow:inset 4px 0 0 #6e8f55}
 button.invRow.counted .invStat{color:#3f6b32}
 button.invRow.skipped{background:#faf7f4;box-shadow:inset 4px 0 0 #d6c8bc}
-button.invRow.skipped .name{color:#a8988d;text-decoration:line-through}
+button.invRow.skipped .name{color:#a8988d;text-decoration:none}
+button.invRow.skipped .invItemName{text-decoration:line-through}
+button.invRow.skipped .parZeroWarn{color:#c0392b;text-decoration:none;font-style:normal}
 button.invRow.skipped .invLoc{text-decoration:none;font-style:italic}
 button.invRow.skipped .invStat{color:#8b786c;font-style:italic;font-weight:600;text-decoration:none}
 .invSec .invRow:first-of-type{border-top:0}

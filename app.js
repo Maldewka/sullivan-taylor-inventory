@@ -13,7 +13,7 @@ S=load();
 const V=document.getElementById('view');
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.tab!==tab)reorderMode=false;tab=b.dataset.tab;histSel=null;render()});
 let printMode=false; // on-screen print-friendly view (not persisted)
-function render(){closeSheet();document.body.classList.toggle('printView',printMode);if(printMode)return printView();document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));({inventory,orders,database,history:historyTab})[tab]()}
+function render(){hideZeroParSaveNotice();closeSheet();document.body.classList.toggle('printView',printMode);if(printMode)return printView();document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));({inventory,orders,database,history:historyTab})[tab]()}
 // snapshot helpers
 // On-hand for ordering is the primary count plus the second count. count2Label is a name only
 // (a place, bags, cases). A blank side counts as 0 when the other side has a number.
@@ -72,6 +72,49 @@ function orderInfoText(i){const pack=packOf(i);return pack?`have ${fmtCaseQty(i.
 function fmtReorder(n){return String(Math.round(Number(n)*1000)/1000)} // 0.50 -> 0.5, 1.0 -> 1
 function reorderHtml(pack){return pack?`<span class="reordAt">reorder @ ${esc(fmtReorder(pack.below))}</span>`:''}
 function latest(){return S.snapshots[S.snapshots.length-1]}
+// A PAR of 0 (or missing) keeps an item off the Order List. Regular items need on-hand < PAR;
+// pack items still need rawNeed = ceil(PAR − cases) > 0, so PAR 0 excludes them even when
+// on-hand is below reorderBelow. Pack items with a positive PAR are not flagged here, even
+// if reorderBelow is 0 (that exclusion is the reorder point, not a zeroed PAR).
+function parIsZero(i){const p=qtyNum(i&&i.par);return !(p>0)}
+function zeroParItems(groups){const out=[];for(const g of groups||[])for(const i of g.items||[])if(parIsZero(i))out.push({name:i.name,header:g.name});return out}
+function zeroParListHtml(items){return `<ul class="zeroParList">${items.map(i=>`<li><span class="zeroParName">${esc(i.name)}</span>${i.header?`<span class="muted zeroParCat">${esc(i.header)}</span>`:''}</li>`).join('')}</ul>`}
+function zeroParBannerHtml(items){
+ if(!items.length)return'';
+ const n=items.length;
+ const head=n===1
+  ?`<strong>Warning:</strong> ${esc(items[0].name)}${items[0].header?` <span class="muted">(${esc(items[0].header)})</span>`:''} has PAR set to 0 and is left off this order.`
+  :`<strong>Warning:</strong> ${n} items have PAR set to 0 and are left off this order.`;
+ const long=n>6;
+ const toggle=n>1?`<button type="button" class="zeroParToggle" aria-expanded="${long?'false':'true'}"><span class="zeroParMore">${long?'Show list':'Hide list'}</span></button>`:'';
+ const list=n===1?'':`<div class="zeroParListWrap"${long?' hidden':''}>${zeroParListHtml(items)}</div>`;
+ return `<div class="zeroParBanner noprint" role="status"><div class="zeroParHead"><p class="zeroParHeadText">${head}</p>${toggle}</div>${list}</div>`;
+}
+function bindZeroParToggle(root){
+ const btn=root&&root.querySelector('.zeroParToggle'),wrap=root&&root.querySelector('.zeroParListWrap');
+ if(!btn||!wrap)return;
+ btn.onclick=()=>{const on=btn.getAttribute('aria-expanded')==='true';btn.setAttribute('aria-expanded',String(!on));wrap.hidden=on;const lab=btn.querySelector('.zeroParMore');if(lab)lab.textContent=on?'Show list':'Hide list'};
+}
+let zeroParSaveTimer=null;
+function hideZeroParSaveNotice(){const el=document.getElementById('zeroParSaveNotice');if(el){el.classList.remove('show');el.hidden=true}clearTimeout(zeroParSaveTimer)}
+function showZeroParSaveNotice(items){
+ if(!items.length){hideZeroParSaveNotice();return}
+ let el=document.getElementById('zeroParSaveNotice');
+ if(!el){el=document.createElement('div');el.id='zeroParSaveNotice';el.className='noprint';el.setAttribute('role','status');document.body.appendChild(el)}
+ const n=items.length;
+ const head=n===1
+  ?`${esc(items[0].name)}${items[0].header?` (${esc(items[0].header)})`:''} has PAR set to 0 and won't appear on the order.`
+  :`${n} items have PAR set to 0 and won't appear on the order.`;
+ const long=n>6;
+ const toggle=n>1?`<button type="button" class="zeroParToggle" aria-expanded="${long?'false':'true'}"><span class="zeroParMore">${long?'Show list':'Hide list'}</span></button>`:'';
+ const list=n>1?`<div class="zeroParListWrap"${long?' hidden':''}>${zeroParListHtml(items)}</div>`:'';
+ el.innerHTML=`<div class="zeroParSaveInner"><p class="zeroParSaveHead">${head}</p>${list}<div class="zeroParSaveActs">${toggle}<button type="button" class="zeroParDismiss" aria-label="Dismiss">Dismiss</button></div></div>`;
+ el.hidden=false;el.classList.add('show');
+ bindZeroParToggle(el);
+ el.querySelector('.zeroParDismiss').onclick=hideZeroParSaveNotice;
+ clearTimeout(zeroParSaveTimer);
+ zeroParSaveTimer=setTimeout(hideZeroParSaveNotice,n>6?14000:8000);
+}
 // allowDecimal false = whole units. Missing keeps the old decimal number-input behavior.
 // count2Label empty/missing = a single count. A label does not change the unit; ordering adds the numbers.
 // location, count2Location, and vendor are optional free text. Non-strings and blanks are unset so older items load cleanly.
@@ -429,7 +472,10 @@ function inventory(){
    const c2quiet=has&&c2lab&&c2n!=null?`<span class="muted invC2">${esc(c2n+' '+c2lab+(c2loc?' · '+c2loc:''))}</span>`:'';
    const placeUi=place?`<span class="muted invLoc">${esc(place)}</span>`:'';
    const costUi=hasCost(i)?`<span class="muted invCost">${packOf(i)?'Cost '+money(i.cost)+' / case':'Cost '+money(i.cost)}</span>`:'';
-   h+=`<button type="button" class="item invRow ${cls}" data-id="${esc(i.id)}" data-state="${cls}" aria-label="${esc(aria)}"><span class="name">${esc(i.name)}${placeUi}${costUi}</span><span class="invNums"><span class="invStat">${esc(sk?stat:has?String(c):'')}</span>${c2quiet}</span></button>`}
+   const zeroPar=parIsZero(i);
+   const zeroUi=zeroPar?`<span class="parZeroWarn">par set to zero</span>`:'';
+   const ariaZ=zeroPar?', par set to zero':'';
+   h+=`<button type="button" class="item invRow ${cls}" data-id="${esc(i.id)}" data-state="${cls}" aria-label="${esc(aria+ariaZ)}"><span class="name"><span class="invNameLine"><span class="invItemName">${esc(i.name)}</span>${zeroUi}</span>${placeUi}${costUi}</span><span class="invNums"><span class="invStat">${esc(sk?stat:has?String(c):'')}</span>${c2quiet}</span></button>`}
   h+=`</section>`}
  V.innerHTML=h;
  V.querySelectorAll('.invRow').forEach(b=>b.onclick=()=>openCountSheet(b.dataset.id));
@@ -437,14 +483,16 @@ function inventory(){
  saveCount.onclick=()=>{const blanks=S.headers.flatMap(g=>g.items).filter(i=>!d.skipped[i.id]&&d.counts[i.id]==null).map(i=>i.name);
   if(blanks.length){const counted=Object.keys(d.counts).length;const list=blanks.slice(0,8).map(n=>'• '+n).join('\n')+(blanks.length>8?`\n+${blanks.length-8} more`:'');
    if(!confirm((counted?'These items have no count:\n':'No counts entered. These items have no count:\n')+list+'\n\nSave anyway?'))return}
-  {const dt=d.date||today();const snap={id:d.id,date:dt,savedAt:new Date().toISOString(),groups:freeze(d.counts,d.skipped,d.counts2)};const ix=S.snapshots.findIndex(x=>x.date===dt);if(ix>=0){snap.id=S.snapshots[ix].id;S.snapshots.splice(ix,1)}S.snapshots.push(snap)}S.draft=null;save();tab='orders';render()};
+  const dt=d.date||today();const snap={id:d.id,date:dt,savedAt:new Date().toISOString(),groups:freeze(d.counts,d.skipped,d.counts2)};const ix=S.snapshots.findIndex(x=>x.date===dt);if(ix>=0){snap.id=S.snapshots[ix].id;S.snapshots.splice(ix,1)}S.snapshots.push(snap);const zeroItems=zeroParItems(snap.groups);S.draft=null;save();tab='orders';render();if(zeroItems.length)showZeroParSaveNotice(zeroItems)};
  newCount.onclick=()=>{const has=Object.keys(d.counts).length||Object.keys(d.counts2).length||Object.keys(d.skipped).length;if(has&&!confirm('Discard the unsaved count and start a new one?'))return;S.draft=null;S.ordersClearedAt=new Date().toISOString();save();render();toast('New count started. Order List cleared.')};
 }
 function lastSavedText(){const t=S.snapshots.map(x=>x.savedAt).filter(Boolean).sort().pop();if(!t)return 'Not saved yet';const d=new Date(t);return 'Last saved '+d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})+', '+d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}
 function toast(m){let t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2600)}
 // ORDERS
 function orders(){const s=latest();if(s&&S.ordersClearedAt&&S.ordersClearedAt>=s.savedAt){V.innerHTML=`<div class="card empty">New count started. The Order List will fill in when you tap <b>Save count</b>. Earlier order lists are in <b>History</b>.</div>`;return}if(!s){V.innerHTML=`<div class="card empty">No saved counts yet. Do a count in the <b>Inventory</b> tab.</div>`;return}
- V.innerHTML=`<p class="muted">From count on <b>${s.date}</b> (saved ${fmt(s.savedAt)})</p>`+orderVendorHtml(s)}
+ const warn=zeroParBannerHtml(zeroParItems(s.groups));
+ V.innerHTML=warn+`<p class="muted">From count on <b>${s.date}</b> (saved ${fmt(s.savedAt)})</p>`+orderVendorHtml(s);
+ bindZeroParToggle(V.querySelector('.zeroParBanner'))}
 // Order List groups by vendor and shows cost, line totals, and vendor and order totals. A saved week's order list in orderHtml does the same by category.
 function vendorOrderGroups(s){ // A–Z by vendor, same buckets as the Order List; blank vendors last as "No vendor"
  const L=shortList(s.groups);
